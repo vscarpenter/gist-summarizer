@@ -7,8 +7,12 @@ import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as apigateway from 'aws-cdk-lib/aws-apigateway';
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
 import * as iam from 'aws-cdk-lib/aws-iam';
+import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
+import * as sns from 'aws-cdk-lib/aws-sns';
+import * as cloudwatchActions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import { Construct } from 'constructs';
 import * as path from 'path';
+import { createHash } from 'crypto';
 
 const LAMBDA_MEMORY_MB = 256;
 const LAMBDA_TIMEOUT_SECONDS = 30;
@@ -18,6 +22,10 @@ const DYNAMO_TABLE_NAME = 'GistArticles';
 const API_STAGE_NAME = 'prod';
 const API_THROTTLE_RATE = 10;
 const API_THROTTLE_BURST = 20;
+const API_DAILY_QUOTA = 1000;
+const ALARM_ERROR_THRESHOLD = 5;
+const ALARM_EVALUATION_PERIODS = 1;
+const HSTS_MAX_AGE_SECONDS = 63072000;
 
 export class GistStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
@@ -25,14 +33,20 @@ export class GistStack extends cdk.Stack {
 
     const frontendBucket = this.createFrontendBucket();
     const articlesTable = this.createArticlesTable();
-    const distribution = this.createCloudFrontDistribution(frontendBucket);
+    const securityHeaders = this.createSecurityHeadersPolicy();
+    const distribution = this.createCloudFrontDistribution(frontendBucket, securityHeaders);
 
     const allowedOrigin = `https://${distribution.distributionDomainName}`;
     const lambdaFunctions = this.createLambdaFunctions(articlesTable, allowedOrigin);
 
     const api = this.createApiGateway(lambdaFunctions, allowedOrigin);
-    this.addApiOriginToDistribution(distribution, api);
+    const apiKeyValue = this.createApiKeyAuth(api);
+    this.addApiOriginToDistribution(distribution, api, apiKeyValue);
     this.deployFrontend(frontendBucket, distribution);
+
+    const alarmTopic = this.createAlarmTopic();
+    this.createLambdaAlarms(lambdaFunctions, alarmTopic);
+
     this.createOutputs(distribution, api, frontendBucket);
   }
 
@@ -49,6 +63,7 @@ export class GistStack extends cdk.Stack {
       tableName: DYNAMO_TABLE_NAME,
       partitionKey: { name: 'id', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      pointInTimeRecovery: true,
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     });
 
@@ -62,11 +77,57 @@ export class GistStack extends cdk.Stack {
     return table;
   }
 
-  private createCloudFrontDistribution(frontendBucket: s3.Bucket): cloudfront.Distribution {
+  private createSecurityHeadersPolicy(): cloudfront.ResponseHeadersPolicy {
+    return new cloudfront.ResponseHeadersPolicy(this, 'SecurityHeaders', {
+      responseHeadersPolicyName: 'GistSecurityHeaders',
+      securityHeadersBehavior: {
+        contentSecurityPolicy: {
+          contentSecurityPolicy: [
+            "default-src 'self'",
+            "script-src 'self'",
+            "style-src 'self' 'unsafe-inline'",
+            "img-src 'self' data: https:",
+            "connect-src 'self'",
+            "font-src 'self'",
+            "object-src 'none'",
+            "frame-ancestors 'none'",
+            "base-uri 'self'",
+            "form-action 'self'",
+          ].join('; '),
+          override: true,
+        },
+        contentTypeOptions: { override: true },
+        frameOptions: {
+          frameOption: cloudfront.HeadersFrameOption.DENY,
+          override: true,
+        },
+        referrerPolicy: {
+          referrerPolicy: cloudfront.HeadersReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN,
+          override: true,
+        },
+        strictTransportSecurity: {
+          accessControlMaxAge: cdk.Duration.seconds(HSTS_MAX_AGE_SECONDS),
+          includeSubdomains: true,
+          override: true,
+        },
+        xssProtection: {
+          protection: true,
+          modeBlock: true,
+          override: true,
+        },
+      },
+    });
+  }
+
+  private createCloudFrontDistribution(
+    frontendBucket: s3.Bucket,
+    securityHeaders: cloudfront.ResponseHeadersPolicy,
+  ): cloudfront.Distribution {
     return new cloudfront.Distribution(this, 'Distribution', {
       defaultBehavior: {
         origin: origins.S3BucketOrigin.withOriginAccessControl(frontendBucket),
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+        responseHeadersPolicy: securityHeaders,
       },
       defaultRootObject: 'index.html',
       errorResponses: [
@@ -106,9 +167,13 @@ export class GistStack extends cdk.Stack {
         environment: sharedEnvironment,
       });
 
-      articlesTable.grantReadWriteData(fn);
       functions[handlerName] = fn;
     }
+
+    // Least-privilege: only postArticle needs write access
+    articlesTable.grantReadWriteData(functions['postArticle']);
+    articlesTable.grantReadData(functions['getArticles']);
+    articlesTable.grantReadData(functions['searchArticles']);
 
     this.grantBedrockAccess(functions['postArticle']);
 
@@ -146,25 +211,76 @@ export class GistStack extends cdk.Stack {
     });
 
     const apiResource = api.root.addResource('api');
+    const methodOptions = { apiKeyRequired: true };
 
     const articlesResource = apiResource.addResource('articles');
-    articlesResource.addMethod('POST', new apigateway.LambdaIntegration(lambdaFunctions['postArticle']));
-    articlesResource.addMethod('GET', new apigateway.LambdaIntegration(lambdaFunctions['getArticles']));
+    articlesResource.addMethod(
+      'POST',
+      new apigateway.LambdaIntegration(lambdaFunctions['postArticle']),
+      methodOptions,
+    );
+    articlesResource.addMethod(
+      'GET',
+      new apigateway.LambdaIntegration(lambdaFunctions['getArticles']),
+      methodOptions,
+    );
 
     const searchResource = apiResource.addResource('search');
-    searchResource.addMethod('GET', new apigateway.LambdaIntegration(lambdaFunctions['searchArticles']));
+    searchResource.addMethod(
+      'GET',
+      new apigateway.LambdaIntegration(lambdaFunctions['searchArticles']),
+      methodOptions,
+    );
 
     return api;
+  }
+
+  /**
+   * Creates an API key + usage plan for API Gateway, and returns the key value
+   * so it can be injected as a CloudFront origin custom header.
+   */
+  private createApiKeyAuth(api: apigateway.RestApi): string {
+    // Deterministic key derived from stack name — stable across deploys
+    const apiKeyValue = createHash('sha256')
+      .update(`${this.stackName}-cloudfront-api-key-v1`)
+      .digest('hex')
+      .slice(0, 40);
+
+    const apiKey = api.addApiKey('CloudFrontApiKey', {
+      apiKeyName: 'GistCloudFrontKey',
+      value: apiKeyValue,
+    });
+
+    const usagePlan = api.addUsagePlan('UsagePlan', {
+      name: 'GistStandardPlan',
+      throttle: {
+        rateLimit: API_THROTTLE_RATE,
+        burstLimit: API_THROTTLE_BURST,
+      },
+      quota: {
+        limit: API_DAILY_QUOTA,
+        period: apigateway.Period.DAY,
+      },
+    });
+
+    usagePlan.addApiKey(apiKey);
+    usagePlan.addApiStage({ stage: api.deploymentStage });
+
+    return apiKeyValue;
   }
 
   private addApiOriginToDistribution(
     distribution: cloudfront.Distribution,
     api: apigateway.RestApi,
+    apiKeyValue: string,
   ): void {
     const apiDomainName = `${api.restApiId}.execute-api.${this.region}.amazonaws.com`;
 
+    // CloudFront injects x-api-key on every request to API Gateway.
+    // Clients never see or send this header — it's infrastructure-level auth.
     const apiOrigin = new origins.HttpOrigin(apiDomainName, {
       originPath: `/${API_STAGE_NAME}`,
+      customHeaders: { 'x-api-key': apiKeyValue },
     });
 
     distribution.addBehavior('/api/*', apiOrigin, {
@@ -185,6 +301,35 @@ export class GistStack extends cdk.Stack {
       distribution,
       distributionPaths: ['/*'],
     });
+  }
+
+  private createAlarmTopic(): sns.Topic {
+    return new sns.Topic(this, 'AlarmTopic', {
+      topicName: 'GistLambdaAlarms',
+      displayName: 'Gist Lambda Error Alarms',
+    });
+  }
+
+  private createLambdaAlarms(
+    lambdaFunctions: Record<string, lambda.Function>,
+    alarmTopic: sns.Topic,
+  ): void {
+    for (const [name, fn] of Object.entries(lambdaFunctions)) {
+      const errorAlarm = new cloudwatch.Alarm(this, `${name}ErrorAlarm`, {
+        alarmName: `Gist-${name}-Errors`,
+        alarmDescription: `${name} Lambda error rate exceeded threshold`,
+        metric: fn.metricErrors({
+          period: cdk.Duration.minutes(5),
+          statistic: 'Sum',
+        }),
+        threshold: ALARM_ERROR_THRESHOLD,
+        evaluationPeriods: ALARM_EVALUATION_PERIODS,
+        comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+        treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+      });
+
+      errorAlarm.addAlarmAction(new cloudwatchActions.SnsAction(alarmTopic));
+    }
   }
 
   private createOutputs(

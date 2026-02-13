@@ -1,6 +1,6 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, ScanCommand } from "@aws-sdk/lib-dynamodb";
-import { respond, isOptionsRequest } from "./httpHelpers.mjs";
+import { respond, isOptionsRequest, logRequest, logError } from "./httpHelpers.mjs";
 
 const MAX_RESULTS = 50;
 const MIN_QUERY_LENGTH = 2;
@@ -41,6 +41,8 @@ export async function handler(event) {
     return respond(200, {});
   }
 
+  const requestId = logRequest(event);
+
   const queryParams = event.queryStringParameters || {};
   const searchQuery = queryParams.q?.trim().slice(0, MAX_QUERY_LENGTH);
 
@@ -60,7 +62,7 @@ export async function handler(event) {
       query: queryParams.q,
     });
   } catch (error) {
-    console.error("Search scan failed:", { query: searchQuery, error: error.message });
+    logError(requestId, "search_scan_failed", { query: searchQuery, error: error.message });
     return respond(500, { error: "Search failed" });
   }
 }

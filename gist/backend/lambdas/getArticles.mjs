@@ -1,6 +1,6 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { respond, isOptionsRequest } from "./httpHelpers.mjs";
+import { respond, isOptionsRequest, logRequest, logError } from "./httpHelpers.mjs";
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
@@ -46,6 +46,8 @@ export async function handler(event) {
     return respond(200, {});
   }
 
+  const requestId = logRequest(event);
+
   const queryParams = event.queryStringParameters || {};
   const rawLimit = parseInt(queryParams.limit, 10);
   const limit = (rawLimit > 0 && rawLimit <= MAX_PAGE_SIZE) ? rawLimit : DEFAULT_PAGE_SIZE;
@@ -59,7 +61,7 @@ export async function handler(event) {
       lastKey: encodeLastKey(result.LastEvaluatedKey),
     });
   } catch (error) {
-    console.error("DynamoDB query failed:", { error: error.message });
+    logError(requestId, "dynamodb_query_failed", { error: error.message });
     return respond(500, { error: "Failed to retrieve articles" });
   }
 }

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gist — Article Summarizer</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>Gist</h1>
+    <p class="tagline">Your article summaries, organized.</p>
+  </header>
+
+  <main>
+    <section class="input-section">
+      <form id="article-form">
+        <input
+          type="url"
+          id="url-input"
+          placeholder="Paste an article URL..."
+          required
+          autocomplete="off"
+        >
+        <button type="submit">Summarize</button>
+      </form>
+      <div id="error-message" class="error-message" hidden></div>
+    </section>
+
+    <section class="search-section">
+      <input
+        type="search"
+        id="search-input"
+        placeholder="Search summaries..."
+        autocomplete="off"
+      >
+    </section>
+
+    <div id="article-list"></div>
+
+    <div id="loading" hidden>
+      <div class="skeleton-card">
+        <div class="skeleton-line skeleton-title"></div>
+        <div class="skeleton-line skeleton-text"></div>
+        <div class="skeleton-line skeleton-text short"></div>
+        <div class="skeleton-line skeleton-meta"></div>
+      </div>
+    </div>
+
+    <div class="pagination">
+      <button id="load-more-btn" hidden>Load More</button>
+    </div>
+  </main>
+
+  <footer>
+    <p>Powered by AWS Bedrock &amp; Claude</p>
+    <p><a href="bookmarklet.html">Install Bookmarklet</a></p>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

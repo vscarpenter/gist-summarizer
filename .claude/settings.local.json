@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx cdk deploy:*)",
+      "Bash(aws cloudformation delete-stack:*)",
+      "Bash(aws sts get-caller-identity:*)",
+      "Bash(aws iam get-role:*)",
+      "Bash(npx cdk bootstrap:*)",
+      "Bash(aws cloudformation describe-stacks:*)",
+      "Bash(aws cloudformation wait:*)",
+      "Bash(aws s3 rb:*)",
+      "Bash(aws s3api:*)",
+      "Bash(aws cloudformation describe-stack-events:*)",
+      "Bash(aws logs describe-log-groups:*)",
+      "Bash(aws bedrock list-foundation-models:*)",
+      "Bash(aws bedrock list-inference-profiles:*)",
+      "Bash(git init:*)",
+      "Bash(npx cdk synth:*)"
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# CDK
+cdk/cdk.out/
+cdk/dist/
+
+# OS
+.DS_Store
+
+# Environment
+.env
+.env.*
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo

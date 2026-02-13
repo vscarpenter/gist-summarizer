@@ -1,0 +1,10 @@
+{
+  "name": "gist",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Article summarizer powered by AWS Bedrock",
+  "workspaces": [
+    "cdk",
+    "backend"
+  ]
+}

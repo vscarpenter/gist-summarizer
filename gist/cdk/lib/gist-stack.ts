@@ -223,7 +223,7 @@ export class GistStack extends cdk.Stack {
       new iam.PolicyStatement({
         actions: ['bedrock:InvokeModel'],
         resources: [
-          `arn:aws:bedrock:${this.region}::foundation-model/anthropic.*`,
+          'arn:aws:bedrock:*::foundation-model/anthropic.*',
           `arn:aws:bedrock:${this.region}:${this.account}:inference-profile/us.anthropic.*`,
         ],
       }),

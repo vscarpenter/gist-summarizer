@@ -10,10 +10,15 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
 import * as sns from 'aws-cdk-lib/aws-sns';
 import * as cloudwatchActions from 'aws-cdk-lib/aws-cloudwatch-actions';
+import * as acm from 'aws-cdk-lib/aws-certificatemanager';
+import * as route53 from 'aws-cdk-lib/aws-route53';
+import * as route53Targets from 'aws-cdk-lib/aws-route53-targets';
 import { Construct } from 'constructs';
 import * as path from 'path';
 import { createHash } from 'crypto';
 
+const DOMAIN_NAME = 'gist.vinny.dev';
+const HOSTED_ZONE_DOMAIN = 'vinny.dev';
 const LAMBDA_MEMORY_MB = 256;
 const LAMBDA_TIMEOUT_SECONDS = 30;
 const LAMBDA_RESERVED_CONCURRENCY = 10;
@@ -34,9 +39,13 @@ export class GistStack extends cdk.Stack {
     const frontendBucket = this.createFrontendBucket();
     const articlesTable = this.createArticlesTable();
     const securityHeaders = this.createSecurityHeadersPolicy();
-    const distribution = this.createCloudFrontDistribution(frontendBucket, securityHeaders);
 
-    const allowedOrigin = `https://${distribution.distributionDomainName}`;
+    const hostedZone = this.lookupHostedZone();
+    const certificate = this.createCertificate(hostedZone);
+    const distribution = this.createCloudFrontDistribution(frontendBucket, securityHeaders, certificate);
+    this.createDnsRecord(hostedZone, distribution);
+
+    const allowedOrigin = `https://${DOMAIN_NAME}`;
     const lambdaFunctions = this.createLambdaFunctions(articlesTable, allowedOrigin);
 
     const api = this.createApiGateway(lambdaFunctions, allowedOrigin);
@@ -119,11 +128,40 @@ export class GistStack extends cdk.Stack {
     });
   }
 
+  private lookupHostedZone(): route53.IHostedZone {
+    return route53.HostedZone.fromLookup(this, 'HostedZone', {
+      domainName: HOSTED_ZONE_DOMAIN,
+    });
+  }
+
+  private createCertificate(hostedZone: route53.IHostedZone): acm.Certificate {
+    return new acm.Certificate(this, 'Certificate', {
+      domainName: DOMAIN_NAME,
+      validation: acm.CertificateValidation.fromDns(hostedZone),
+    });
+  }
+
+  private createDnsRecord(
+    hostedZone: route53.IHostedZone,
+    distribution: cloudfront.Distribution,
+  ): void {
+    new route53.ARecord(this, 'AliasRecord', {
+      zone: hostedZone,
+      recordName: DOMAIN_NAME,
+      target: route53.RecordTarget.fromAlias(
+        new route53Targets.CloudFrontTarget(distribution),
+      ),
+    });
+  }
+
   private createCloudFrontDistribution(
     frontendBucket: s3.Bucket,
     securityHeaders: cloudfront.ResponseHeadersPolicy,
+    certificate: acm.ICertificate,
   ): cloudfront.Distribution {
     return new cloudfront.Distribution(this, 'Distribution', {
+      domainNames: [DOMAIN_NAME],
+      certificate,
       defaultBehavior: {
         origin: origins.S3BucketOrigin.withOriginAccessControl(frontendBucket),
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
@@ -338,7 +376,7 @@ export class GistStack extends cdk.Stack {
     frontendBucket: s3.Bucket,
   ): void {
     new cdk.CfnOutput(this, 'CloudFrontURL', {
-      value: `https://${distribution.distributionDomainName}`,
+      value: `https://${DOMAIN_NAME}`,
     });
 
     new cdk.CfnOutput(this, 'ApiGatewayURL', {

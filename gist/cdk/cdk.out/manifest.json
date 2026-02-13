@@ -11,21 +11,21 @@
     },
     "GistStack": {
       "type": "aws:cloudformation:stack",
-      "environment": "aws://unknown-account/us-east-1",
+      "environment": "aws://710603110067/us-east-1",
       "properties": {
         "templateFile": "GistStack.template.json",
         "terminationProtection": false,
         "validateOnSynth": false,
-        "assumeRoleArn": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-deploy-role-${AWS::AccountId}-us-east-1",
-        "cloudFormationExecutionRoleArn": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-cfn-exec-role-${AWS::AccountId}-us-east-1",
-        "stackTemplateAssetObjectUrl": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-us-east-1/15d8136fd56f2aaaff9094e4f5ee69ad808d3ca2cd37d9aaec685dd185099121.json",
+        "assumeRoleArn": "arn:${AWS::Partition}:iam::710603110067:role/cdk-hnb659fds-deploy-role-710603110067-us-east-1",
+        "cloudFormationExecutionRoleArn": "arn:${AWS::Partition}:iam::710603110067:role/cdk-hnb659fds-cfn-exec-role-710603110067-us-east-1",
+        "stackTemplateAssetObjectUrl": "s3://cdk-hnb659fds-assets-710603110067-us-east-1/26632a0f4d6f477a419a68594d2aabcb58c05a6244c16bd17dfdfb6f08909a79.json",
         "requiresBootstrapStackVersion": 6,
         "bootstrapStackVersionSsmParameter": "/cdk-bootstrap/hnb659fds/version",
         "additionalDependencies": [
           "GistStack.assets"
         ],
         "lookupRole": {
-          "arn": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-lookup-role-${AWS::AccountId}-us-east-1",
+          "arn": "arn:${AWS::Partition}:iam::710603110067:role/cdk-hnb659fds-lookup-role-710603110067-us-east-1",
           "requiresBootstrapStackVersion": 8,
           "bootstrapStackVersionSsmParameter": "/cdk-bootstrap/hnb659fds/version"
         }
@@ -84,6 +84,18 @@
             "data": "ArticlesTableA36865D8"
           }
         ],
+        "/GistStack/SecurityHeaders/Resource": [
+          {
+            "type": "aws:cdk:logicalId",
+            "data": "SecurityHeadersE66B69D3"
+          }
+        ],
+        "/GistStack/Certificate/Resource": [
+          {
+            "type": "aws:cdk:logicalId",
+            "data": "Certificate4E7ABB08"
+          }
+        ],
         "/GistStack/Distribution/Origin1/S3OriginAccessControl/Resource": [
           {
             "type": "aws:cdk:logicalId",
@@ -94,6 +106,18 @@
           {
             "type": "aws:cdk:logicalId",
             "data": "Distribution830FAC52"
+          }
+        ],
+        "/GistStack/AliasRecord/Resource": [
+          {
+            "type": "aws:cdk:logicalId",
+            "data": "AliasRecord851000D2"
+          }
+        ],
+        "/GistStack/AWSCloudFrontPartitionHostedZoneIdMap": [
+          {
+            "type": "aws:cdk:logicalId",
+            "data": "AWSCloudFrontPartitionHostedZoneIdMap"
           }
         ],
         "/GistStack/postArticleFunction/ServiceRole/Resource": [
@@ -171,7 +195,7 @@
         "/GistStack/GistApi/Deployment/Resource": [
           {
             "type": "aws:cdk:logicalId",
-            "data": "GistApiDeployment18221797fda667a15e5de38e1e5b8417715a7dce"
+            "data": "GistApiDeployment182217971d040afba1a99d5475f655df7939674c"
           }
         ],
         "/GistStack/GistApi/DeploymentStage.prod/Resource": [
@@ -282,6 +306,24 @@
             "data": "GistApiapisearchGET05073FA0"
           }
         ],
+        "/GistStack/GistApi/CloudFrontApiKey/Resource": [
+          {
+            "type": "aws:cdk:logicalId",
+            "data": "GistApiCloudFrontApiKey894789B1"
+          }
+        ],
+        "/GistStack/GistApi/UsagePlan/Resource": [
+          {
+            "type": "aws:cdk:logicalId",
+            "data": "GistApiUsagePlan1AE164BE"
+          }
+        ],
+        "/GistStack/GistApi/UsagePlan/UsagePlanKeyResource:GistStackGistApiCloudFrontApiKey0C4FE21A": [
+          {
+            "type": "aws:cdk:logicalId",
+            "data": "GistApiUsagePlanUsagePlanKeyResourceGistStackGistApiCloudFrontApiKey0C4FE21AF9511CAD"
+          }
+        ],
         "/GistStack/FrontendDeployment/AwsCliLayer/Resource": [
           {
             "type": "aws:cdk:logicalId",
@@ -320,6 +362,30 @@
           {
             "type": "aws:cdk:logicalId",
             "data": "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C81C01536"
+          }
+        ],
+        "/GistStack/AlarmTopic/Resource": [
+          {
+            "type": "aws:cdk:logicalId",
+            "data": "AlarmTopicD01E77F9"
+          }
+        ],
+        "/GistStack/postArticleErrorAlarm/Resource": [
+          {
+            "type": "aws:cdk:logicalId",
+            "data": "postArticleErrorAlarm3DE9A0DE"
+          }
+        ],
+        "/GistStack/getArticlesErrorAlarm/Resource": [
+          {
+            "type": "aws:cdk:logicalId",
+            "data": "getArticlesErrorAlarmA76AF95A"
+          }
+        ],
+        "/GistStack/searchArticlesErrorAlarm/Resource": [
+          {
+            "type": "aws:cdk:logicalId",
+            "data": "searchArticlesErrorAlarm9AC0C6D2"
           }
         ],
         "/GistStack/CloudFrontURL": [
